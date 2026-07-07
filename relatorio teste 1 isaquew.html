@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>App de Ligações</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e1e1e">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, system-ui, sans-serif;
+    background: #1e1e1e;
+    color: #f2f2f2;
+    min-height: 100vh;
+  }
+  .tela { display: none; padding: 20px; max-width: 480px; margin: 0 auto; min-height: 100vh; }
+  .tela.ativa { display: block; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 16px; color: #aaa; margin: 0 0 4px; }
+  .cartao {
+    background: #2a2a2a;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  button {
+    width: 100%;
+    padding: 16px;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    cursor: pointer;
+  }
+  .btn-primario { background: #3c8c5a; color: white; }
+  .btn-secundario { background: #3a3a3a; color: #f2f2f2; }
+  .btn-status { background: #333; color: #f2f2f2; border: 2px solid #444; text-align: left; }
+  .btn-status.selecionado { border-color: #3c8c5a; background: #2f4a38; }
+  input[type="file"] { color: #f2f2f2; width: 100%; margin-bottom: 12px; }
+  input[type="date"], input[type="time"] {
+    width: 100%;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid #444;
+    background: #1e1e1e;
+    color: #f2f2f2;
+    font-size: 15px;
+    margin-bottom: 10px;
+  }
+  .rotulo { font-size: 13px; color: #999; margin-bottom: 6px; display: block; }
+  .progresso { font-size: 13px; color: #999; margin-bottom: 16px; }
+  .resumo-anterior {
+    background: #33291a;
+    border: 1px solid #5a4826;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    font-size: 14px;
+  }
+  .resumo-anterior.novo {
+    background: #1a2e33;
+    border-color: #266;
+  }
+  .nome-lead { font-size: 22px; font-weight: 700; margin-bottom: 2px; }
+  .telefone-lead { font-size: 16px; color: #ccc; margin-bottom: 16px; }
+  .erro { color: #e67c7c; font-size: 14px; margin-top: 8px; }
+  .aviso { color: #ccc; font-size: 14px; }
+  .fim-cartao { text-align: center; }
+  .fim-numero { font-size: 40px; font-weight: 700; }
+  a.link-ligar { text-decoration: none; display: block; }
+</style>
+</head>
+<body>
+
+<!-- TELA 1: UPLOAD -->
+<div class="tela ativa" id="tela-upload">
+  <h1>App de Ligações</h1>
+  <div class="cartao">
+    <span class="rotulo">Suba a lista (Excel com colunas Nome e Telefone)</span>
+    <input type="file" id="input-arquivo" accept=".xlsx,.xls">
+    <button class="btn-primario" id="btn-processar">Carregar lista</button>
+    <div class="erro" id="erro-upload"></div>
+  </div>
+  <div class="aviso" id="status-upload"></div>
+</div>
+
+<!-- TELA 2: LIGAÇÃO -->
+<div class="tela" id="tela-ligacao">
+  <div class="progresso" id="progresso-fila"></div>
+  <div class="cartao">
+    <div class="nome-lead" id="lead-nome"></div>
+    <div class="telefone-lead" id="lead-telefone"></div>
+
+    <div id="resumo-anterior-box"></div>
+
+    <a class="link-ligar" id="link-discar" href="#">
+      <button class="btn-primario">Ligar</button>
+    </a>
+    <button class="btn-secundario" id="btn-pular">Pular este contato</button>
+  </div>
+</div>
+
+<!-- TELA 3: RESULTADO -->
+<div class="tela" id="tela-resultado">
+  <div class="cartao">
+    <h2>Resultado da ligação</h2>
+    <div class="nome-lead" id="resultado-nome" style="font-size:18px; margin-bottom:16px;"></div>
+
+    <span class="rotulo">Status</span>
+    <button class="btn-status" data-status="Agendou">Agendou</button>
+    <button class="btn-status" data-status="Não atendeu">Não atendeu</button>
+    <button class="btn-status" data-status="Sem interesse">Sem interesse</button>
+
+    <div style="margin-top:16px;">
+      <span class="rotulo">Data do contato</span>
+      <input type="date" id="input-data">
+      <span class="rotulo">Horário</span>
+      <input type="time" id="input-horario">
+    </div>
+
+    <button class="btn-primario" id="btn-salvar-resultado" style="margin-top:8px;">Salvar e continuar</button>
+    <div class="erro" id="erro-resultado"></div>
+  </div>
+</div>
+
+<!-- TELA 4: FIM DA FILA -->
+<div class="tela" id="tela-fim">
+  <div class="cartao fim-cartao">
+    <div class="fim-numero" id="fim-total"></div>
+    <div class="aviso">contatos feitos nesta lista</div>
+  </div>
+  <button class="btn-primario" id="btn-nova-lista">Carregar nova lista</button>
+</div>
+
+<script>
+// ===================== CONFIGURAÇÃO =====================
+const URL_BACKEND = "https://script.google.com/macros/s/AKfycbxkWlQqiBV6J8SYt9JYvmhcDJ3E4Je7NKH1z2IHnlfge_NNZ3tg14bjvXYCkcDx4m05RQ/exec";
+
+// ===================== ESTADO =====================
+let fila = [];
+let indiceAtual = 0;
+let totalConcluidos = 0;
+let statusSelecionado = null;
+
+// ===================== NAVEGAÇÃO ENTRE TELAS =====================
+function mostrarTela(id) {
+  document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+  document.getElementById(id).classList.add("ativa");
+}
+
+// ===================== COMUNICAÇÃO COM O BACKEND =====================
+// Usamos text/plain no header para evitar que o navegador dispare uma
+// requisição de "preflight" (OPTIONS) que o Apps Script não responde bem.
+async function chamarBackend(payload) {
+  const resposta = await fetch(URL_BACKEND, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload)
+  });
+  const texto = await resposta.text();
+  return JSON.parse(texto);
+}
+
+// ===================== TELA 1: UPLOAD =====================
+document.getElementById("btn-processar").addEventListener("click", async () => {
+  const arquivoInput = document.getElementById("input-arquivo");
+  const erroBox = document.getElementById("erro-upload");
+  const statusBox = document.getElementById("status-upload");
+  erroBox.textContent = "";
+
+  if (!arquivoInput.files.length) {
+    erroBox.textContent = "Escolha um arquivo Excel primeiro.";
+    return;
+  }
+
+  const arquivo = arquivoInput.files[0];
+  const leitor = new FileReader();
+
+  leitor.onload = async (e) => {
+    try {
+      const dados = new Uint8Array(e.target.result);
+      const planilha = XLSX.read(dados, { type: "array" });
+      const primeiraAba = planilha.Sheets[planilha.SheetNames[0]];
+      const linhas = XLSX.utils.sheet_to_json(primeiraAba, { defval: "" });
+
+      if (!linhas.length) {
+        erroBox.textContent = "A planilha está vazia.";
+        return;
+      }
+
+      // Detecta as colunas de nome e telefone, sem depender de maiúsculas/minúsculas
+      const chaves = Object.keys(linhas[0]);
+      const chaveNome = chaves.find(k => k.toLowerCase().includes("nome")) || chaves[0];
+      const chaveTelefone = chaves.find(k => k.toLowerCase().includes("tel")) || chaves[1];
+
+      const leadsProcessados = linhas
+        .map(l => ({ nome: String(l[chaveNome] || "").trim(), telefone: String(l[chaveTelefone] || "").trim() }))
+        .filter(l => l.telefone);
+
+      if (!leadsProcessados.length) {
+        erroBox.textContent = "Não encontrei uma coluna de telefone preenchida.";
+        return;
+      }
+
+      statusBox.textContent = "Enviando lista para a planilha...";
+      const resultado = await chamarBackend({ action: "upload", leads: leadsProcessados });
+
+      if (!resultado.ok) {
+        erroBox.textContent = "Erro ao salvar na planilha: " + resultado.erro;
+        statusBox.textContent = "";
+        return;
+      }
+
+      statusBox.textContent = `${resultado.novos} novos, ${resultado.ignorados} já existiam.`;
+
+      // A fila desta sessão é a lista inteira que acabou de subir, na ordem do arquivo
+      fila = leadsProcessados;
+      indiceAtual = 0;
+      totalConcluidos = 0;
+
+      setTimeout(() => mostrarProximoLead(), 600);
+    } catch (err) {
+      erroBox.textContent = "Não consegui ler esse arquivo: " + err.message;
+    }
+  };
+
+  leitor.readAsArrayBuffer(arquivo);
+});
+
+// ===================== TELA 2: LIGAÇÃO =====================
+async function mostrarProximoLead() {
+  if (indiceAtual >= fila.length) {
+    document.getElementById("fim-total").textContent = totalConcluidos;
+    mostrarTela("tela-fim");
+    return;
+  }
+
+  const lead = fila[indiceAtual];
+  document.getElementById("progresso-fila").textContent = `Contato ${indiceAtual + 1} de ${fila.length}`;
+  document.getElementById("lead-nome").textContent = lead.nome || "(sem nome)";
+  document.getElementById("lead-telefone").textContent = lead.telefone;
+  document.getElementById("link-discar").href = "tel:" + lead.telefone.replace(/\s/g, "");
+
+  const resumoBox = document.getElementById("resumo-anterior-box");
+  resumoBox.innerHTML = "Carregando histórico...";
+
+  try {
+    const resumo = await chamarBackend({ action: "getResumo", telefone: lead.telefone });
+    if (resumo.temHistorico) {
+      resumoBox.innerHTML = `<div class="resumo-anterior">Última vez: ${resumo.data || ""} ${resumo.horario || ""} — <strong>${resumo.status}</strong></div>`;
+    } else {
+      resumoBox.innerHTML = `<div class="resumo-anterior novo">Primeiro contato com este lead</div>`;
+    }
+  } catch (err) {
+    resumoBox.innerHTML = `<div class="resumo-anterior">Não consegui carregar o histórico agora.</div>`;
+  }
+
+  mostrarTela("tela-ligacao");
+}
+
+document.getElementById("link-discar").addEventListener("click", () => {
+  // Depois de tocar em Ligar, já preparamos a tela de resultado
+  setTimeout(() => abrirTelaResultado(), 300);
+});
+
+document.getElementById("btn-pular").addEventListener("click", () => {
+  indiceAtual++;
+  mostrarProximoLead();
+});
+
+// ===================== TELA 3: RESULTADO =====================
+function abrirTelaResultado() {
+  const lead = fila[indiceAtual];
+  document.getElementById("resultado-nome").textContent = lead.nome + " — " + lead.telefone;
+  document.getElementById("erro-resultado").textContent = "";
+  statusSelecionado = null;
+  document.querySelectorAll(".btn-status").forEach(b => b.classList.remove("selecionado"));
+
+  const agora = new Date();
+  document.getElementById("input-data").value = agora.toISOString().slice(0, 10);
+  document.getElementById("input-horario").value = agora.toTimeString().slice(0, 5);
+
+  mostrarTela("tela-resultado");
+}
+
+document.querySelectorAll(".btn-status").forEach(botao => {
+  botao.addEventListener("click", () => {
+    statusSelecionado = botao.dataset.status;
+    document.querySelectorAll(".btn-status").forEach(b => b.classList.remove("selecionado"));
+    botao.classList.add("selecionado");
+  });
+});
+
+document.getElementById("btn-salvar-resultado").addEventListener("click", async () => {
+  const erroBox = document.getElementById("erro-resultado");
+  erroBox.textContent = "";
+
+  if (!statusSelecionado) {
+    erroBox.textContent = "Escolha um status antes de continuar.";
+    return;
+  }
+
+  const lead = fila[indiceAtual];
+  const data = document.getElementById("input-data").value;
+  const horario = document.getElementById("input-horario").value;
+
+  const botaoSalvar = document.getElementById("btn-salvar-resultado");
+  botaoSalvar.textContent = "Salvando...";
+  botaoSalvar.disabled = true;
+
+  try {
+    const resultado = await chamarBackend({
+      action: "salvarResultado",
+      nome: lead.nome,
+      telefone: lead.telefone,
+      status: statusSelecionado,
+      data: data,
+      horario: horario
+    });
+
+    if (!resultado.ok) {
+      erroBox.textContent = "Erro ao salvar: " + resultado.erro;
+      return;
+    }
+
+    totalConcluidos++;
+    indiceAtual++;
+    mostrarProximoLead();
+  } catch (err) {
+    erroBox.textContent = "Sem conexão. Tente novamente.";
+  } finally {
+    botaoSalvar.textContent = "Salvar e continuar";
+    botaoSalvar.disabled = false;
+  }
+});
+
+// ===================== TELA 4: FIM =====================
+document.getElementById("btn-nova-lista").addEventListener("click", () => {
+  document.getElementById("input-arquivo").value = "";
+  document.getElementById("status-upload").textContent = "";
+  mostrarTela("tela-upload");
+});
+
+// ===================== REGISTRO DO SERVICE WORKER (PWA) =====================
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
